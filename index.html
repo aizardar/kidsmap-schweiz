@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KidsMap Schweiz – Activities for Children</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f3; height: 100vh; display: flex; flex-direction: column; }
+    header { background: #fff; border-bottom: 1px solid #e8e8e4; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+    header h1 { font-size: 17px; font-weight: 600; color: #1a1a1a; }
+    header span { font-size: 12px; color: #888; }
+    .add-btn { font-size: 12px; font-weight: 600; padding: 7px 14px; border-radius: 8px; border: none; color: #fff; background: #1D9E75; cursor: pointer; }
+    .add-btn:hover { background: #0F6E56; }
+    .main { display: flex; flex: 1; overflow: hidden; }
+    .sidebar { width: 250px; background: #fff; border-right: 1px solid #e8e8e4; display: flex; flex-direction: column; overflow: hidden; flex-shrink: 0; }
+    .filters { padding: 12px; border-bottom: 1px solid #e8e8e4; }
+    .filters p { font-size: 10px; font-weight: 600; color: #aaa; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.06em; }
+    .filter-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+    .tag { font-size: 11px; padding: 4px 10px; border-radius: 99px; border: 1px solid #ddd; color: #666; cursor: pointer; background: #fff; transition: all 0.15s; }
+    .tag:hover { border-color: #1D9E75; color: #0F6E56; }
+    .tag.active { background: #E1F5EE; border-color: #1D9E75; color: #0F6E56; font-weight: 600; }
+    .activity-list { flex: 1; overflow-y: auto; }
+    .activity-card { padding: 10px 14px; border-bottom: 1px solid #f0f0ec; cursor: pointer; transition: background 0.1s; }
+    .activity-card:hover, .activity-card.selected { background: #f7f7f5; }
+    .activity-card .name { font-size: 13px; font-weight: 600; color: #1a1a1a; margin-bottom: 3px; }
+    .activity-card .meta { font-size: 11px; color: #888; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .cat-badge { font-size: 10px; padding: 2px 7px; border-radius: 99px; font-weight: 600; }
+    .free-badge { color: #0F6E56; font-weight: 600; }
+    .map-area { flex: 1; position: relative; }
+    #map { width: 100%; height: 100%; }
+    .leaflet-popup-content { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    .popup-title { font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #1a1a1a; }
+    .popup-desc { font-size: 11px; color: #555; margin-bottom: 6px; line-height: 1.5; }
+    .popup-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+    .popup-tag { font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 99px; }
+
+    /* Modal */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: none; align-items: center; justify-content: center; z-index: 9999; }
+    .modal-overlay.open { display: flex; }
+    .modal { background: #fff; border-radius: 14px; padding: 22px; width: 340px; max-width: 92vw; max-height: 90vh; overflow-y: auto; }
+    .modal h2 { font-size: 16px; font-weight: 600; margin-bottom: 4px; color: #1a1a1a; }
+    .modal .subtitle { font-size: 12px; color: #888; margin-bottom: 16px; }
+    .modal label { font-size: 11px; font-weight: 600; color: #666; display: block; margin-bottom: 4px; margin-top: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .modal input, .modal select, .modal textarea {
+      width: 100%; font-size: 13px; padding: 8px 10px;
+      border-radius: 8px; border: 1px solid #ddd;
+      background: #fafaf8; color: #1a1a1a; font-family: inherit;
+    }
+    .modal input:focus, .modal select:focus, .modal textarea:focus { outline: none; border-color: #1D9E75; }
+    .modal textarea { resize: none; height: 70px; }
+    .modal-actions { display: flex; gap: 8px; margin-top: 18px; justify-content: flex-end; }
+    .modal-actions .cancel-btn { font-size: 13px; padding: 8px 16px; border-radius: 8px; cursor: pointer; border: 1px solid #ddd; background: #fff; color: #666; font-family: inherit; }
+    .modal-actions .submit-btn { font-size: 13px; font-weight: 600; padding: 8px 16px; border-radius: 8px; cursor: pointer; border: none; background: #1D9E75; color: #fff; font-family: inherit; }
+    .modal-actions .submit-btn:hover { background: #0F6E56; }
+    .success-msg { display: none; text-align: center; padding: 12px 0 6px; }
+    .success-msg .checkmark { font-size: 36px; margin-bottom: 8px; }
+    .success-msg h3 { font-size: 15px; font-weight: 600; color: #1a1a1a; margin-bottom: 6px; }
+    .success-msg p { font-size: 12px; color: #666; line-height: 1.5; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🗺️ KidsMap Schweiz</h1>
+  <div style="display:flex;align-items:center;gap:12px;">
+    <span>250+ activities</span>
+    <button class="add-btn" onclick="openModal()">+ Add activity</button>
+  </div>
+</header>
+
+<div class="main">
+  <div class="sidebar">
+    <div class="filters">
+      <p>Filter by category</p>
+      <div class="filter-tags" id="filter-tags"></div>
+    </div>
+    <div class="activity-list" id="activity-list"></div>
+  </div>
+  <div class="map-area">
+    <div id="map"></div>
+  </div>
+</div>
+
+<!-- Submission Modal -->
+<div class="modal-overlay" id="modal-overlay" onclick="handleOverlayClick(event)">
+  <div class="modal">
+    <h2>Suggest an activity</h2>
+    <p class="subtitle">Your suggestion will be reviewed before it appears on the map.</p>
+    <div id="form-content">
+      <label>Activity name</label>
+      <input type="text" id="f-name" placeholder="e.g. Grotto playground Lugano" />
+      <label>Category</label>
+      <select id="f-cat">
+        <option>Playground</option>
+        <option>Hiking</option>
+        <option>Museum</option>
+        <option>Swimming</option>
+        <option>Winter</option>
+        <option>Farm</option>
+      </select>
+      <label>Canton</label>
+      <select id="f-canton">
+        <option>Zürich</option><option>Bern</option><option>Luzern</option>
+        <option>Basel-Stadt</option><option>Basel-Landschaft</option>
+        <option>Aargau</option><option>St. Gallen</option>
+        <option>Geneva</option><option>Vaud</option><option>Valais</option>
+        <option>Ticino</option><option>Graubünden</option>
+        <option>Fribourg</option><option>Solothurn</option><option>Other</option>
+      </select>
+      <label>Description</label>
+      <textarea id="f-desc" placeholder="Tell families what makes it special..."></textarea>
+      <label>Minimum age</label>
+      <input type="text" id="f-age" placeholder="e.g. 3 years, or All ages" />
+      <label>Website (optional)</label>
+      <input type="text" id="f-url" placeholder="https://..." />
+      <div class="modal-actions">
+        <button class="cancel-btn" onclick="closeModal()">Cancel</button>
+        <button class="submit-btn" onclick="submitForm()">Submit for review</button>
+      </div>
+    </div>
+    <div class="success-msg" id="success-msg">
+      <div class="checkmark">✅</div>
+      <h3>Thank you!</h3>
+      <p>Your activity has been submitted and will appear on the map once reviewed. We appreciate your contribution!</p>
+      <div style="margin-top:16px;">
+        <button class="cancel-btn" onclick="closeModal()">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const categories = [
+  { id: 'all',        label: 'All' },
+  { id: 'playground', label: 'Playground', color: '#0F6E56', bg: '#E1F5EE' },
+  { id: 'hiking',     label: 'Hiking',     color: '#3B6D11', bg: '#EAF3DE' },
+  { id: 'museum',     label: 'Museum',     color: '#534AB7', bg: '#EEEDFE' },
+  { id: 'swimming',   label: 'Swimming',   color: '#185FA5', bg: '#E6F1FB' },
+  { id: 'winter',     label: 'Winter',     color: '#5F5E5A', bg: '#F1EFE8' },
+  { id: 'farm',       label: 'Farm',       color: '#854F0B', bg: '#FAEEDA' },
+];
+
+const activities = [
+  { id:1,  name:'Polybahn Spielplatz',      city:'Zürich',      cat:'playground', lat:47.377, lng:8.549,  desc:'Hilltop playground with amazing city views and wooden climbing structures.',      age:'2+',  free:true  },
+  { id:2,  name:'Zoo Zürich',               city:'Zürich',      cat:'museum',     lat:47.387, lng:8.574,  desc:'World-class zoo with Masoala rainforest and elephant park.',                    age:'All', free:false },
+  { id:3,  name:'Tierpark Bern (Dählhölzli)',city:'Bern',       cat:'museum',     lat:46.948, lng:7.455,  desc:'Beloved city zoo with bears, wolves and native Swiss animals.',                 age:'All', free:false },
+  { id:4,  name:'Marzili Freibad',          city:'Bern',        cat:'swimming',   lat:46.943, lng:7.443,  desc:'Free outdoor swimming area in the Aare river — a Bern classic.',               age:'5+',  free:true  },
+  { id:5,  name:'Pilatus Hike',             city:'Luzern',      cat:'hiking',     lat:46.979, lng:8.252,  desc:'Scenic family hike with stunning views of Central Switzerland.',               age:'5+',  free:true  },
+  { id:6,  name:'Verkehrshaus Luzern',      city:'Luzern',      cat:'museum',     lat:47.049, lng:8.346,  desc:'National transport museum — planes, trains, and a planetarium.',               age:'3+',  free:false },
+  { id:7,  name:'Bauernhof Besuche',        city:'Basel',       cat:'farm',       lat:47.538, lng:7.621,  desc:'Working farm where kids can feed animals and learn about dairy farming.',      age:'2+',  free:false },
+  { id:8,  name:'Clarapark Spielplatz',     city:'Basel',       cat:'playground', lat:47.561, lng:7.598,  desc:'Large free playground in the heart of Basel with water features in summer.',  age:'1+',  free:true  },
+  { id:9,  name:'Schlittelbahn Grindelwald',city:'Grindelwald', cat:'winter',     lat:46.624, lng:8.041,  desc:'Famous 12km toboggan run — one of the longest in the Alps.',                  age:'8+',  free:false },
+  { id:10, name:'Mürren Erlebnisweg',       city:'Mürren',      cat:'hiking',     lat:46.558, lng:7.893,  desc:'Car-free village trail with rope bridges and dramatic mountain views.',        age:'4+',  free:true  },
+  { id:11, name:'Alpamare Waterpark',       city:'Pfäffikon SZ',cat:'swimming',   lat:47.208, lng:8.779,  desc:'Indoor/outdoor waterpark with giant slides and a wave pool.',                  age:'All', free:false },
+  { id:12, name:'Conny-Land',               city:'Lipperswil',  cat:'museum',     lat:47.658, lng:9.022,  desc:'Family amusement park with dolphin shows and rollercoasters.',                age:'3+',  free:false },
+  { id:13, name:'Seilpark Balmberg',        city:'Solothurn',   cat:'hiking',     lat:47.310, lng:7.606,  desc:'Rope adventure park in the Jura — multiple difficulty levels for all ages.',  age:'5+',  free:false },
+  { id:14, name:'Lac de Moiry',             city:'Grimentz',    cat:'hiking',     lat:46.127, lng:7.640,  desc:'Stunning turquoise glacier lake — easy family walk along the shore.',         age:'4+',  free:true  },
+  { id:15, name:'Tierpark Goldau',          city:'Goldau',      cat:'farm',       lat:47.055, lng:8.540,  desc:'Nature park with bears, lynx and wild boar roaming in large enclosures.',    age:'All', free:false },
+];
+
+const catMap = {};
+categories.forEach(c => { catMap[c.id] = c; });
+
+let activeFilter = 'all';
+let selectedId = null;
+const markers = {};
+
+const map = L.map('map').setView([46.8182, 8.2275], 8);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  maxZoom: 19
+}).addTo(map);
+
+function makeIcon(catId, selected) {
+  const c = catMap[catId] || catMap['playground'];
+  const size = selected ? 22 : 16;
+  const svg = `<svg width="${size}" height="${size}" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="8" cy="8" r="6.5" fill="${c.color}" stroke="white" stroke-width="2.5"/>
+  </svg>`;
+  return L.divIcon({ html: svg, className: '', iconSize: [size, size], iconAnchor: [size/2, size/2] });
+}
+
+function renderFilters() {
+  const el = document.getElementById('filter-tags');
+  el.innerHTML = '';
+  categories.forEach(c => {
+    const btn = document.createElement('span');
+    btn.className = 'tag' + (activeFilter === c.id ? ' active' : '');
+    btn.textContent = c.label;
+    btn.onclick = () => { activeFilter = c.id; renderFilters(); renderList(); updateMarkers(); };
+    el.appendChild(btn);
+  });
+}
+
+function renderList() {
+  const el = document.getElementById('activity-list');
+  el.innerHTML = '';
+  const filtered = activities.filter(a => activeFilter === 'all' || a.cat === activeFilter);
+  filtered.forEach(a => {
+    const cat = catMap[a.cat];
+    const card = document.createElement('div');
+    card.className = 'activity-card' + (selectedId === a.id ? ' selected' : '');
+    card.innerHTML = `
+      <div class="name">${a.name}</div>
+      <div class="meta">
+        <span class="cat-badge" style="background:${cat.bg};color:${cat.color}">${cat.label}</span>
+        <span>${a.city}</span>
+        ${a.free ? '<span class="free-badge">Free</span>' : ''}
+      </div>`;
+    card.onclick = () => selectActivity(a.id);
+    el.appendChild(card);
+  });
+}
+
+function updateMarkers() {
+  const visibleIds = new Set(
+    activities.filter(a => activeFilter === 'all' || a.cat === activeFilter).map(a => a.id)
+  );
+  activities.forEach(a => {
+    if (!markers[a.id]) return;
+    markers[a.id].setOpacity(visibleIds.has(a.id) ? 1 : 0.15);
+    markers[a.id].setIcon(makeIcon(a.cat, selectedId === a.id));
+  });
+}
+
+function selectActivity(id) {
+  selectedId = id;
+  const a = activities.find(x => x.id === id);
+  if (!a) return;
+  renderList();
+  updateMarkers();
+  map.flyTo([a.lat, a.lng], 13, { duration: 1 });
+  if (markers[id]) markers[id].openPopup();
+  const list = document.getElementById('activity-list');
+  const selected = list.querySelector('.selected');
+  if (selected) selected.scrollIntoView({ block: 'nearest' });
+}
+
+activities.forEach(a => {
+  const cat = catMap[a.cat];
+  const m = L.marker([a.lat, a.lng], { icon: makeIcon(a.cat, false) }).addTo(map);
+  m.bindPopup(`
+    <div class="popup-title">${a.name}</div>
+    <div class="popup-desc">${a.desc}</div>
+    <div class="popup-tags">
+      <span class="popup-tag" style="background:${cat.bg};color:${cat.color}">${cat.label}</span>
+      <span class="popup-tag" style="background:#F1EFE8;color:#5F5E5A">${a.city}</span>
+      <span class="popup-tag" style="background:#F1EFE8;color:#5F5E5A">Age ${a.age}</span>
+      ${a.free ? '<span class="popup-tag" style="background:#E1F5EE;color:#0F6E56">Free</span>' : ''}
+    </div>`, { maxWidth: 220 });
+  m.on('click', () => { selectedId = a.id; renderList(); updateMarkers(); });
+  markers[a.id] = m;
+});
+
+renderFilters();
+renderList();
+
+function openModal() {
+  document.getElementById('form-content').style.display = 'block';
+  document.getElementById('success-msg').style.display = 'none';
+  document.getElementById('modal-overlay').classList.add('open');
+}
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('open');
+}
+function handleOverlayClick(e) {
+  if (e.target === document.getElementById('modal-overlay')) closeModal();
+}
+function submitForm() {
+  document.getElementById('form-content').style.display = 'none';
+  document.getElementById('success-msg').style.display = 'block';
+}
+</script>
+</body>
+</html>
